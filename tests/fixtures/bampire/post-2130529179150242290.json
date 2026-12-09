@@ -1,0 +1,208 @@
+{
+ "author": {
+  "avatar_url": "https://pbs.twimg.com/profile_images/1158212927700127746/9489AR6H_200x200.jpg",
+  "banner_url": "https://pbs.twimg.com/profile_banners/1158210930158649345/1564981481",
+  "description": "立呑み酒場 晩杯屋の公式アカウントです。\n新メニューやメディア掲載情報等をお知らせします。\n新メニュー、写真撮るの忘れるのでお店で撮ってくださると嬉しいです。",
+  "followers": 20697,
+  "following": 22,
+  "id": "1158210930158649345",
+  "joined": "Mon Aug 05 02:59:39 +0000 2019",
+  "likes": 21628,
+  "location": "南大井3-4-10",
+  "media_count": 12486,
+  "name": "晩杯屋【公式】",
+  "protected": false,
+  "raw_description": {
+   "facets": [],
+   "text": "立呑み酒場 晩杯屋の公式アカウントです。\n新メニューやメディア掲載情報等をお知らせします。\n新メニュー、写真撮るの忘れるのでお店で撮ってくださると嬉しいです。"
+  },
+  "screen_name": "bampirePR",
+  "statuses": 15500,
+  "type": "profile",
+  "url": "https://x.com/bampirePR",
+  "verification": {
+   "type": null,
+   "verified": false,
+   "verified_at": null
+  },
+  "website": {
+   "display_url": "active-source.co.jp",
+   "url": "http://active-source.co.jp/"
+  }
+ },
+ "code": 200,
+ "status": {
+  "author": {
+   "avatar_url": "https://pbs.twimg.com/profile_images/1158212927700127746/9489AR6H_200x200.jpg",
+   "banner_url": "https://pbs.twimg.com/profile_banners/1158210930158649345/1564981481",
+   "description": "立呑み酒場 晩杯屋の公式アカウントです。\n新メニューやメディア掲載情報等をお知らせします。\n新メニュー、写真撮るの忘れるのでお店で撮ってくださると嬉しいです。",
+   "followers": 20697,
+   "following": 22,
+   "id": "1158210930158649345",
+   "joined": "Mon Aug 05 02:59:39 +0000 2019",
+   "likes": 21628,
+   "location": "南大井3-4-10",
+   "media_count": 12486,
+   "name": "晩杯屋【公式】",
+   "protected": false,
+   "raw_description": {
+    "facets": [],
+    "text": "立呑み酒場 晩杯屋の公式アカウントです。\n新メニューやメディア掲載情報等をお知らせします。\n新メニュー、写真撮るの忘れるのでお店で撮ってくださると嬉しいです。"
+   },
+   "screen_name": "bampirePR",
+   "statuses": 15500,
+   "type": "profile",
+   "url": "https://x.com/bampirePR",
+   "verification": {
+    "type": null,
+    "verified": false,
+    "verified_at": null
+   },
+   "website": {
+    "display_url": "active-source.co.jp",
+    "url": "http://active-source.co.jp/"
+   }
+  },
+  "bookmarks": 1,
+  "community_note": null,
+  "created_at": "Wed Dec 09 05:05:14 +0000 2026",
+  "created_timestamp": 1796792714,
+  "embed_card": "summary_large_image",
+  "id": "2130529179150242290",
+  "is_note_tweet": false,
+  "lang": "ja",
+  "likes": 66,
+  "media": {
+   "all": [
+    {
+     "height": 475,
+     "id": "2130529174444290048",
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/HZEo_wJbsAAPnTS.jpg?name=orig",
+     "width": 565
+    },
+    {
+     "height": 494,
+     "id": "2130529174456795136",
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/HZEo_wMagAAlkYK.jpg?name=orig",
+     "width": 544
+    }
+   ],
+   "mosaic": {
+    "formats": {
+     "jpeg": "https://mosaic.fxtwitter.com/jpeg/2130529179150242290/HZEo_wJbsAAPnTS/HZEo_wMagAAlkYK",
+     "webp": "https://mosaic.fxtwitter.com/webp/2130529179150242290/HZEo_wJbsAAPnTS/HZEo_wMagAAlkYK"
+    },
+    "type": "mosaic_photo"
+   },
+   "photos": [
+    {
+     "height": 475,
+     "id": "2130529174444290048",
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/HZEo_wJbsAAPnTS.jpg?name=orig",
+     "width": 565
+    },
+    {
+     "height": 494,
+     "id": "2130529174456795136",
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/HZEo_wMagAAlkYK.jpg?name=orig",
+     "width": 544
+    }
+   ]
+  },
+  "possibly_sensitive": false,
+  "provider": "twitter",
+  "quotes": 2,
+  "raw_text": {
+   "display_text_range": [
+    0,
+    137
+   ],
+   "facets": [
+    {
+     "indices": [
+      108,
+      112
+     ],
+     "original": "晩杯屋",
+     "type": "hashtag"
+    },
+    {
+     "indices": [
+      113,
+      118
+     ],
+     "original": "せんべろ",
+     "type": "hashtag"
+    },
+    {
+     "indices": [
+      119,
+      122
+     ],
+     "original": "榎茸",
+     "type": "hashtag"
+    },
+    {
+     "indices": [
+      123,
+      127
+     ],
+     "original": "エノキ",
+     "type": "hashtag"
+    },
+    {
+     "indices": [
+      128,
+      132
+     ],
+     "original": "えのき",
+     "type": "hashtag"
+    },
+    {
+     "indices": [
+      133,
+      137
+     ],
+     "original": "天ぷら",
+     "type": "hashtag"
+    },
+    {
+     "display": "pic.x.com/KhtivuXgnF",
+     "id": "2130529174444290048",
+     "indices": [
+      138,
+      161
+     ],
+     "original": "https://t.co/KhtivuXgnF",
+     "replacement": "https://x.com/bampirePR/status/2130529179150242290/photo/1",
+     "type": "media"
+    },
+    {
+     "display": "pic.x.com/KhtivuXgnF",
+     "id": "2130529174456795136",
+     "indices": [
+      138,
+      161
+     ],
+     "original": "https://t.co/KhtivuXgnF",
+     "replacement": "https://x.com/bampirePR/status/2130529179150242290/photo/2",
+     "type": "media"
+    }
+   ],
+   "text": "★晩杯屋新メニュー★\n\n本日オンメニューは\nエノキだけ　190円\nえのき天ぷら　190円\n\n本日の新メニューはきのこのえのきだけ🍄‍🟫\n\n天ぷらでサクサク派？\nエノキだけでしっとり派？\nそれとも贅沢にどっちも派？\n\n＃晩杯屋 ＃せんべろ #榎茸 #エノキ #えのき #天ぷら https://t.co/KhtivuXgnF"
+  },
+  "replies": 1,
+  "replying_to": null,
+  "reposted_by": null,
+  "reposts": 12,
+  "text": "★晩杯屋新メニュー★\n\n本日オンメニューは\nエノキだけ　190円\nえのき天ぷら　190円\n\n本日の新メニューはきのこのえのきだけ🍄‍🟫\n\n天ぷらでサクサク派？\nエノキだけでしっとり派？\nそれとも贅沢にどっちも派？\n\n＃晩杯屋 ＃せんべろ #榎茸 #エノキ #えのき #天ぷら",
+  "type": "status",
+  "url": "https://x.com/bampirePR/status/2130529179150242290",
+  "views": 4424
+ },
+ "thread": null
+}

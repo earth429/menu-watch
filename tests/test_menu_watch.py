@@ -15,6 +15,8 @@ NOW = mw.parse_time('2026-10-21T14:00:00+09:00')
 START = NOW - timedelta(hours=24)
 FIXTURE = Path(__file__).parent / 'fixtures/bampire/timeline-2026-10-21.json'
 REAL = json.loads(FIXTURE.read_text())['results']
+EMOJI_POST = json.loads((Path(__file__).parent / 'fixtures/bampire/post-2130529179150242290.json')
+                        .read_text())['status']
 EXAMPLE = copy.deepcopy(next(s for s in REAL if s['id'] == '2112689033075929439'))
 WEBHOOK = 'https://discord.com/api/webhooks/123456/' + 'test_token_' * 3
 
@@ -76,6 +78,44 @@ class ParseTests(unittest.TestCase):
                 if value['id'] == '2122926937798750639':
                     self.assertIn('ヤゲン軟骨 (リターン)', parsed.notes)
                     self.assertIn('揚げたこ焼き (リターン)', parsed.notes)
+
+    def test_real_post_with_emoji_zwj_and_new_menu_intro_line(self):
+        """Regression: 2130529179150242290 was dropped as control-character then
+        unknown-or-unpriced-line because of the ZWJ in 🍄‍🟫 and the intro sentence."""
+        observed = datetime.fromtimestamp(EMOJI_POST['created_timestamp'], timezone.utc)
+        parsed, reason = mw.parse_menu(EMOJI_POST, observed, observed - timedelta(hours=1))
+        self.assertEqual(reason, 'candidate')
+        self.assertEqual(parsed.id, '2130529179150242290')
+        self.assertEqual(parsed.items, (('エノキだけ', 190), ('えのき天ぷら', 190)))
+        self.assertEqual(mw.format_message(parsed),
+                         '晩杯屋 新メニュー\n・エノキだけ　190円\n・えのき天ぷら　190円\n'
+                         '元投稿：https://x.com/bampirePR/status/2130529179150242290')
+
+    def test_emoji_joiner_allowed_only_inside_emoji_sequences(self):
+        allowed = ['★晩杯屋新メニュー★\n\nヤゲン軟骨 200円\n\n❤️‍🔥です',
+                   '★晩杯屋新メニュー★\n\nヤゲン軟骨 200円\n\n👨‍👩‍👧です']
+        for text in allowed:
+            with self.subTest(emoji=text[-6:]):
+                self.assertEqual(mw.parse_menu(post(text), NOW, START)[1], 'candidate')
+        rejected = ['★晩杯屋新メニュー★\n\nヤゲン軟骨 200円\n\n天満店限\u200d定です',
+                    '★晩杯屋新メニュー★\n\nヤゲン軟骨\u200d 200円',
+                    '★晩杯屋新メニュー★\n\nヤゲン軟骨 200円\n\n限\u200b定です']
+        for text in rejected:
+            with self.subTest(text=text[-12:]):
+                self.assertIsNone(self.parse(post(text)))
+        for other in ('\u00ad', '\ufeff', '\u2060', '\u200b'):
+            with self.subTest(char=hex(ord(other))):
+                self.assertIsNone(self.parse(post('★晩杯屋新メニュー★\n\nヤゲン軟骨 200円\n\n無視' + other)))
+
+    def test_new_menu_intro_line_only_when_it_restates_a_priced_item(self):
+        accepted = post('★晩杯屋新メニュー★\n\n本日オンメニューは\nエノキだけ 190円\n\n'
+                        '本日の新メニューはきのこのえのきだけ🍄‍🟫\n\nサクサク派？')
+        self.assertEqual(self.parse(accepted).items, (('エノキだけ', 190),))
+        for body in ('本日の新メニューは新作の手羽先',
+                     '本日の新メニューは季節の天ぷら'):
+            with self.subTest(body=body):
+                value = post('★晩杯屋新メニュー★\n\nエノキだけ 190円\n\n' + body)
+                self.assertEqual(mw.parse_menu(value, NOW, START), (None, 'unknown-or-unpriced-line'))
 
     def test_real_shop_posts_and_replies_excluded_even_without_age_limit(self):
         for value in REAL:
