@@ -31,11 +31,21 @@ ID = re.compile(r"[1-9][0-9]{0,19}\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 HEADER = re.compile(r"[★☆*【】\[\]「」『』・●◆■◇]*晩杯屋新メニュー[★☆*【】\[\]「」『』・●◆■◇]*\Z")
 INTRO = re.compile(r"(?:本日|今日)(?:の)?(?:オンメニュー|新メニュー)(?:は|です)?[!！:：]*\Z")
+INTRO_PROSE = re.compile(r"(?:本日|今日)(?:の)?(?:オンメニュー|新メニュー)は(?P<rest>.+)\Z")
 PRICE_PATTERN = r"(?P<price>[1-9][0-9]{1,4})\s*円(?:\s*\((?P<revival>復活|リターン)\))?"
 ITEM = re.compile(rf"(?P<name>.+?)\s*{PRICE_PATTERN}\Z")
 PRICE = re.compile(rf"{PRICE_PATTERN}\Z")
 NEW_ITEM_NOTE = re.compile(r"[^「」]*「(?P<name>[^「」]+)」が新登場[^\w\s]*\Z")
 REVIVAL = re.compile(r"復活|リターン|戻って|帰って")
+# Zero-width joiner is the only format character that may stay: it builds emoji
+# sequences (🍄‍🟫, ❤️‍🔥) and is invisible, but every other C-category character
+# (bidi controls, BOM, soft hyphen, zero-width space, tag characters) still rejects
+# the post. A joiner that is not surrounded by emoji is rejected as well, so it
+# cannot be used to split a guarded word such as 限定.
+ZWJ = "\u200d"
+EMOJI_BASE_RANGES = ((0x2190, 0x21FF), (0x2300, 0x23FF), (0x2600, 0x27BF),
+                     (0x2B00, 0x2BFF), (0x1F000, 0x1FAFF))
+EMOJI_SELECTORS = frozenset(range(0xFE00, 0xFE10))
 UNSUPPORTED = re.compile(
     r"限定|一部店舗|対象店舗|取り扱い店舗|取扱店舗|先行|予約|予告|近日|明日|あす|来週|来月|"
     r"販売終了|提供終了|終売|販売中止|販売休止|売り切れ|売切|完売|訂正|修正|誤記|お詫び|"
@@ -127,6 +137,39 @@ def utcnow() -> datetime:
 
 def stamp(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
+def fold_kana(value: str) -> str:
+    """Fold hiragana to katakana so an item name also matches its prose restatement."""
+    return "".join(chr(ord(char) + 0x60) if "\u3041" <= char <= "\u3096" else char
+                   for char in value)
+
+
+def emoji_base(char: str) -> bool:
+    point = ord(char)
+    return any(low <= point <= high for low, high in EMOJI_BASE_RANGES)
+
+
+def emoji_neighbor(text: str, index: int, step: int) -> bool:
+    """Skip variation selectors and skin tone modifiers, then require an emoji base."""
+    i = index + step
+    while 0 <= i < len(text) and (ord(text[i]) in EMOJI_SELECTORS
+                                  or 0x1F3FB <= ord(text[i]) <= 0x1F3FF
+                                  or unicodedata.combining(text[i])):
+        i += step
+    return 0 <= i < len(text) and emoji_base(text[i])
+
+
+def unsafe_control(text: str) -> bool:
+    """True when the text holds a control/format character outside an emoji sequence."""
+    for index, char in enumerate(text):
+        if not unicodedata.category(char).startswith("C") or char in "\n\r\t":
+            continue
+        if (char == ZWJ and emoji_neighbor(text, index, -1)
+                and emoji_neighbor(text, index, 1)):
+            continue
+        return True
+    return False
 
 
 def parse_time(value: object) -> datetime:
@@ -330,7 +373,7 @@ def parse_menu(post: dict, now: datetime, start: datetime,
     if not isinstance(text, str) or len(text) > 10000:
         return None, "text"
     text = unicodedata.normalize("NFKC", text).strip()
-    if any(unicodedata.category(c).startswith("C") and c not in "\n\r\t" for c in text):
+    if unsafe_control(text):
         return None, "control-character"
     lines = text.splitlines()
     if not lines or not HEADER.fullmatch(re.sub(r"\s", "", lines[0])):
@@ -374,7 +417,8 @@ def parse_menu(post: dict, now: datetime, start: datetime,
                 name = match["name"].strip()
                 # Prevent prose, multiple prices or ambiguous multiple names becoming a menu item.
                 if (not name or len(name) > 80 or re.search(r"[0-9円¥。、,;；/／:：!?！？#@<>【】]|https?", name)
-                        or re.search(r"(?:各|より|から|につき|価格|税込|税別|値引|割引|均一)$", name)):
+                        or re.search(r"(?:各|より|から|につき|価格|税込|税別|値引|割引|均一)$", name)
+                        or any(unicodedata.category(c).startswith("C") for c in name)):
                     return None, "ambiguous-item"
                 items.append((name, int(match["price"])))
                 if match["revival"]:
@@ -397,6 +441,13 @@ def parse_menu(post: dict, now: datetime, start: datetime,
                         continue
                     introduction = NEW_ITEM_NOTE.fullmatch(row)
                     if introduction and any(name == introduction["name"] for name, _ in items):
+                        continue
+                    # "本日の新メニューは〜" introduces an item already priced here; it is a
+                    # note, not an unpriced menu line. The name must reappear in the prose,
+                    # so a genuinely unpriced new item still fails closed.
+                    lead = INTRO_PROSE.fullmatch(row)
+                    if lead and any(fold_kana(name) and fold_kana(name) in fold_kana(lead["rest"])
+                                    for name, _ in items):
                         continue
                 return None, "unknown-or-unpriced-line"
     if not items or len(items) > 10 or len({name for name, _ in items}) != len(items):
