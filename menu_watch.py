@@ -345,6 +345,17 @@ def first_post_image(post: dict) -> str | None:
     return None
 
 
+def prose_ending(row: str) -> bool:
+    """True when the row reads as a description sentence rather than a menu line."""
+    return bool(re.search(r"[。!?！？‼]", row)
+                or re.search(r"(?:です|ます|ですね|ますね|ください|下さい)[♪~〜!！。]*$", row))
+
+
+def restates_item(prose: str, items) -> bool:
+    """True when prose mentions one of the already priced item names."""
+    return any(fold_kana(name) and fold_kana(name) in fold_kana(prose) for name, _ in items)
+
+
 def parse_menu(post: dict, now: datetime, start: datetime,
                settings: Settings = DEFAULT_SETTINGS) -> tuple[MenuPost | None, str]:
     """Accept a deliberately small grammar; unknown/partial layouts fail closed."""
@@ -413,6 +424,23 @@ def parse_menu(post: dict, now: datetime, start: datetime,
                     match = ITEM.fullmatch(row + " " + rows[i + 1])
                     i += 1
                 if not match:
+                    # 価格行の直後に空行なしで紹介文が続く告知がある。値段付きの商品が取れて
+                    # いるときだけ、円表記を持たない説明文を注記として通す。価格のない商品行や
+                    # 「50円お得です！」のような価格を含む文は従来どおり除外する。
+                    if items and "円" not in row and "¥" not in row and prose_ending(row):
+                        if REVIVAL.search(row):
+                            notes.append(row)
+                        i += 1
+                        continue
+                    introduction = NEW_ITEM_NOTE.fullmatch(row)
+                    if (items and introduction
+                            and any(name == introduction["name"] for name, _ in items)):
+                        i += 1
+                        continue
+                    lead = INTRO_PROSE.fullmatch(row)
+                    if items and lead and restates_item(lead["rest"], items):
+                        i += 1
+                        continue
                     return None, "incomplete-price-block"
                 name = match["name"].strip()
                 # Prevent prose, multiple prices or ambiguous multiple names becoming a menu item.
@@ -434,8 +462,7 @@ def parse_menu(post: dict, now: datetime, start: datetime,
                 if all(word.startswith("#") for word in row.split()):
                     continue
                 if found_block:
-                    if (re.search(r"[。!?！？‼]", row)
-                            or re.search(r"(?:です|ます|ですね|ますね|ください|下さい)[♪~〜!！。]*$", row)):
+                    if prose_ending(row):
                         if REVIVAL.search(row):
                             notes.append(row)
                         continue
@@ -446,8 +473,7 @@ def parse_menu(post: dict, now: datetime, start: datetime,
                     # note, not an unpriced menu line. The name must reappear in the prose,
                     # so a genuinely unpriced new item still fails closed.
                     lead = INTRO_PROSE.fullmatch(row)
-                    if lead and any(fold_kana(name) and fold_kana(name) in fold_kana(lead["rest"])
-                                    for name, _ in items):
+                    if lead and restates_item(lead["rest"], items):
                         continue
                 return None, "unknown-or-unpriced-line"
     if not items or len(items) > 10 or len({name for name, _ in items}) != len(items):
