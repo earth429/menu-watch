@@ -17,6 +17,8 @@ FIXTURE = Path(__file__).parent / 'fixtures/bampire/timeline-2026-10-21.json'
 REAL = json.loads(FIXTURE.read_text())['results']
 EMOJI_POST = json.loads((Path(__file__).parent / 'fixtures/bampire/post-2130529179150242290.json')
                         .read_text())['status']
+PROSE_POST = json.loads((Path(__file__).parent / 'fixtures/bampire/post-2131274156012663295.json')
+                        .read_text())['status']
 EXAMPLE = copy.deepcopy(next(s for s in REAL if s['id'] == '2112689033075929439'))
 WEBHOOK = 'https://discord.com/api/webhooks/123456/' + 'test_token_' * 3
 
@@ -116,6 +118,49 @@ class ParseTests(unittest.TestCase):
             with self.subTest(body=body):
                 value = post('★晩杯屋新メニュー★\n\nエノキだけ 190円\n\n' + body)
                 self.assertEqual(mw.parse_menu(value, NOW, START), (None, 'unknown-or-unpriced-line'))
+
+    def test_real_post_with_description_in_the_same_paragraph(self):
+        """回帰: 2131274156012663295 は、価格行の直後に空行なしで紹介文が続くため
+        incomplete-price-block で除外されていた。"""
+        observed = datetime.fromtimestamp(PROSE_POST['created_timestamp'], timezone.utc) + timedelta(minutes=5)
+        parsed, reason = mw.parse_menu(PROSE_POST, observed, observed - timedelta(hours=48))
+        self.assertEqual(reason, 'candidate')
+        self.assertEqual(parsed.id, '2131274156012663295')
+        self.assertEqual(parsed.items, (('かぶの唐揚げ', 190), ('あん肝', 220)))
+        self.assertEqual(parsed.notes, ('そして人気のあん肝が復活!',))
+        self.assertEqual(mw.format_message(parsed),
+                         '晩杯屋 新メニュー\n・かぶの唐揚げ　190円\n・あん肝　220円\n'
+                         '原文注記：そして人気のあん肝が復活!\n'
+                         '元投稿：https://x.com/bampirePR/status/2131274156012663295')
+        self.assertEqual(mw.build_preview(parsed)['image'],
+                         {'url': 'https://pbs.twimg.com/media/HZPOJH_b0AADcbz.jpg?name=orig'})
+
+    def test_description_in_price_block_never_hides_a_menu_line(self):
+        """価格段落の説明文を通しても、価格のない商品行や価格を含む文は弾く。"""
+        rejected = [
+            'かぶの唐揚げ190円\nあん肝220円\n特製もつ煮込み',
+            'かぶの唐揚げ190円\nあん肝220円\n外はカリッと、中はほっくり！かぶの唐揚げ。\n特製もつ煮込み',
+            'かぶの唐揚げ190円\nあん肝220円\n外はカリッと！\n特製もつ煮込み\n濃厚な旨みでお酒がすすむ一品です。',
+            'かぶの唐揚げ190円\n前回より50円お得です！',
+            'かぶの唐揚げ190円\nかぶの唐揚げ190円！',
+            '外はカリッと、中はほっくり！\nかぶの唐揚げ190円',
+        ]
+        for body in rejected:
+            with self.subTest(body=body):
+                self.assertEqual(mw.parse_menu(post('★晩杯屋新メニュー★\n\n' + body), NOW, START),
+                                 (None, 'incomplete-price-block'))
+
+    def test_description_prose_keeps_its_own_lines_and_allows_later_items(self):
+        accepted = post('★晩杯屋新メニュー★\n\nかぶの唐揚げ190円\n外はカリッと、中はほっくり！\n'
+                        'あん肝220円\nそして人気のあん肝が復活！\n濃厚な旨みでお酒がすすむ一品です。')
+        result = self.parse(accepted)
+        self.assertEqual(result.items, (('かぶの唐揚げ', 190), ('あん肝', 220)))
+        self.assertEqual(result.notes, ('そして人気のあん肝が復活!',))
+        # 価格付きの商品が1件も取れていない段落では、説明文だけを理由に通さない。
+        for body in ('外はカリッと、中はほっくり！\nかぶの唐揚げ190円',
+                     '前回より50円お得です！'):
+            with self.subTest(body=body):
+                self.assertIsNone(self.parse(post('★晩杯屋新メニュー★\n\n' + body)))
 
     def test_real_shop_posts_and_replies_excluded_even_without_age_limit(self):
         for value in REAL:
