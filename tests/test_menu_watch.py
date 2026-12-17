@@ -54,6 +54,55 @@ class ParseTests(unittest.TestCase):
     def parse(self, value):
         return mw.parse_menu(value, NOW, START)[0]
 
+    def test_scallop_announcement_with_generic_store_invitation(self):
+        value = json.loads((FIXTURE.parent / 'post-2133059695472754812.json').read_text())['status']
+        now = datetime.fromtimestamp(value['created_timestamp'], timezone.utc) + timedelta(hours=1)
+        parsed, reason = mw.parse_menu(value, now, now - timedelta(hours=2))
+        self.assertEqual(reason, 'candidate')
+        self.assertEqual(parsed.items, (('ホタテ刺し', 390),))
+        self.assertIn('ぜひ店舗でご賞味ください。', mw.build_preview(parsed)['description'])
+
+    def test_link_fallback_never_displays_a_partial_summary(self):
+        for body in ('ホタテ刺し390円\n白子ポン酢', '刺身盛り（2種） 390円',
+                     'ホタテ刺し390円\n\n白子ポン酢250円', '本日の一品は画像をご覧ください！'):
+            with self.subTest(body=body):
+                value = post('★晩杯屋新メニュー★\n\n本日オンメニューは\n' + body)
+                parsed, reason = mw.parse_menu(value, NOW, START)
+                self.assertTrue(reason.startswith('link-fallback-'), reason)
+                self.assertEqual(parsed.items, ())
+                url = 'https://x.com/bampirePR/status/' + value['id']
+                self.assertEqual(mw.format_message(parsed), '晩杯屋 新メニュー\n元投稿：' + url)
+                card = mw.build_preview(parsed)
+                self.assertEqual(card['url'], url)
+                self.assertEqual(card['description'], mw.escape_discord(value['text']))
+                self.assertIn('image', card)
+                self.assertIsNone(mw.build_preview(parsed, mw.Settings(link_preview=False)))
+
+    def test_link_fallback_requires_a_common_announcement(self):
+        prefix = '★晩杯屋新メニュー★\n本日オンメニューは\n'
+        for note in ('天満店でご賞味ください。', '一部店舗のみ', '大阪限定', '新宿東口店',
+                     '対象店舗でどうぞ', 'ぜひ店舗でご賞味ください。天満店のみです。',
+                     '明日から販売', '販売終了', '価格訂正', '限\u200b定'):
+            with self.subTest(note=note):
+                self.assertIsNone(self.parse(post(prefix + '盛り合わせ（2種）390円\n' + note)))
+        for text in (prefix, prefix + '#晩杯屋', prefix + 'ありません。', prefix + 'お休みです。',
+                     '★晩杯屋新メニュー★\n商品名のみ',
+                     '晩杯屋天満店です\n本日オンメニューは\nホタテ刺し390円'):
+            with self.subTest(text=text):
+                self.assertIsNone(self.parse(post(text)))
+        value = post(prefix + 'ホタテ刺し（復活）')
+        self.assertIsNone(mw.parse_menu(value, NOW, START, mw.Settings(include_revivals=False))[0])
+        self.assertIsNone(self.parse(dict(value, replying_to='customer')))
+        self.assertIsNone(self.parse(dict(value, created_timestamp=0)))
+        self.assertIsNone(mw.parse_menu(value, NOW, START, mw.Settings(message_style='original'))[0])
+
+    def test_oversized_summary_uses_link_and_bounded_card(self):
+        value = post('★晩杯屋新メニュー★\n本日オンメニューは\n天ぷら 190円\n\n復活です！' + '🍺' * 1800)
+        parsed, reason = mw.parse_menu(value, NOW, START)
+        self.assertEqual(reason, 'link-fallback-message-too-long')
+        self.assertNotIn('190円', mw.format_message(parsed))
+        self.assertTrue(mw.build_preview(parsed)['description'].endswith('…'))
+
     def test_real_timeline(self):
         found = [self.parse(s) for s in REAL]
         found = [s for s in found if s]
@@ -380,6 +429,17 @@ class DeliveryTests(unittest.TestCase):
         with patch.object(mw, 'utcnow', return_value=NOW), patch.object(mw, 'send_discord', sender):
             with redirect_stdout(io.StringIO()):
                 mw.deliver(posts, current, store, Mock(), WEBHOOK, NOW)
+
+    def test_link_fallback_and_summary_share_delivery_history(self):
+        store = MemoryStore()
+        sender = Mock(return_value='987654')
+        value = post('★晩杯屋新メニュー★\n本日オンメニュー\nヤゲン軟骨 200円\n価格未記載の商品')
+        self.run_delivery([value], state(), store, sender)
+        self.run_delivery([EXAMPLE], copy.deepcopy(store.value), store, sender)
+        sender.assert_called_once()
+        self.assertEqual(sender.call_args.args[2], '晩杯屋 新メニュー\n元投稿：https://x.com/bampirePR/status/' + value['id'])
+        self.assertIn('価格未記載の商品', sender.call_args.args[3]['description'])
+        self.assertEqual(store.value['posts'][value['id']]['status'], 'sent')
 
     def test_reservation_precedes_send_and_rerun_skips(self):
         current = state()
