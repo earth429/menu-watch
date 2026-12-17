@@ -293,7 +293,8 @@ class FetchTests(unittest.TestCase):
         http = Mock()
         http.json.side_effect = [page([EXAMPLE], 'a+/='), page([EXAMPLE], None)]
         self.assertEqual(mw.fetch_posts(http), [EXAMPLE])
-        self.assertIn('cursor=a%2B%2F%3D', http.json.call_args.args[1])
+        self.assertEqual(http.json.call_args.args[1],
+                         mw.TIMELINE + '?with_replies=1&cursor=a%2B%2F%3D')
 
     def test_page_limit(self):
         http = Mock()
@@ -329,12 +330,20 @@ class FetchTests(unittest.TestCase):
                     mw.fetch_posts(http)
                 self.assertEqual(http.json.call_count, 1)
 
-    def test_numeric_author_id_is_used_for_timeline(self):
+    def test_timeline_uses_numeric_author_id_and_with_replies(self):
         http = Mock()
         http.json.return_value = page()
         mw.fetch_posts(http)
         self.assertEqual(http.json.call_args.args[1],
-                         f'https://api.fxtwitter.com/2/profile/id:{mw.AUTHOR_ID}/statuses')
+                         f'https://api.fxtwitter.com/2/profile/id:{mw.AUTHOR_ID}/statuses?with_replies=1')
+
+    def test_reply_is_skipped_but_announcement_on_next_page_is_kept(self):
+        http = Mock()
+        reply = post(id='2112689033075929440', replying_to='customer')
+        http.json.side_effect = [page([reply], 'next'), page([EXAMPLE])]
+        notices, report = mw.candidates(mw.fetch_posts(http), None, NOW)
+        self.assertEqual([item.id for item in notices], [EXAMPLE['id']])
+        self.assertIn({'id': reply['id'], 'reason': 'reply-repost-or-quote'}, report)
 
     def test_source_404_recovers_once_without_skipping_a_page(self):
         http = Mock()

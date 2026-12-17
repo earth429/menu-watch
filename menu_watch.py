@@ -271,7 +271,11 @@ def fetch_posts(http: HTTP, settings: Settings = DEFAULT_SETTINGS) -> list[dict]
     cursor = None
     cursors = set()
     for index in range(settings.max_pages):
-        url = TIMELINE + ("?" + urlencode({"cursor": cursor}) if cursor else "")
+        # Avoid FxEmbed's failing default timeline. parse_menu still excludes replies.
+        params = {"with_replies": "1"}
+        if cursor:
+            params["cursor"] = cursor
+        url = TIMELINE + "?" + urlencode(params)
         page = read_source(http, url, f"FxEmbed timeline page {index+1}")
         if (not isinstance(page, dict) or type(page.get("code")) is not int
                 or page["code"] != 200 or not isinstance(page.get("results"), list)
