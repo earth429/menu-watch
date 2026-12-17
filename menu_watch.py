@@ -14,7 +14,7 @@ import tomllib
 import unicodedata
 import uuid
 from http.client import HTTPException
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -351,7 +351,7 @@ def first_post_image(post: dict) -> str | None:
 
 def prose_ending(row: str) -> bool:
     """True when the row reads as a description sentence rather than a menu line."""
-    return bool(re.search(r"[。!?！？‼]", row)
+    return bool(re.search(r"[。!?！？‼]|(?:です|ます)よね、", row)
                 or re.search(r"(?:です|ます|ですね|ますね|ください|下さい)[♪~〜!！。]*$", row))
 
 
@@ -362,7 +362,7 @@ def restates_item(prose: str, items) -> bool:
 
 def parse_menu(post: dict, now: datetime, start: datetime,
                settings: Settings = DEFAULT_SETTINGS) -> tuple[MenuPost | None, str]:
-    """Accept a deliberately small grammar; unknown/partial layouts fail closed."""
+    """Check announcement eligibility before attempting a product summary."""
     author = post.get("author")
     post_id = post.get("id")
     if (post.get("type") != "status" or not isinstance(author, dict)
@@ -394,10 +394,31 @@ def parse_menu(post: dict, now: datetime, start: datetime,
     if not lines or not HEADER.fullmatch(re.sub(r"\s", "", lines[0])):
         return None, "heading"
     body = "\n".join(lines[1:]).strip()
-    if UNSUPPORTED.search(body) or re.search(r"\S+店", body):
+    # Generic invitations such as 「ぜひ店舗でご賞味ください」 name no branch.
+    # Check the entire remaining body, even when a generic invitation is present.
+    store_check = re.sub(r"(?:ぜひ|是非|お近くの)店舗で|ご来店", "", body)
+    if UNSUPPORTED.search(body) or "店" in store_check:
         return None, "limited-or-unsupported"
     if not settings.include_revivals and REVIVAL.search(body):
         return None, "revivals-disabled"
+    announcement = MenuPost(post_id, posted, (), original_text=post["text"],
+                            image_url=first_post_image(post))
+    result, reason = extract_summary(announcement, body)
+    if result is not None and len(format_message(result, settings).encode("utf-16-le")) // 2 > 2000:
+        result, reason = None, "message-too-long"
+    if result is None:
+        # Only an explicit introduction followed by content supports a link-only notice.
+        intro, _, rest = body.partition("\n")
+        if (settings.message_style == "summary" and INTRO.fullmatch(intro.strip())
+                and any(not word.startswith("#") for word in rest.split())
+                and not re.search(r"お休み|中止|延期|休止|ありません|ございません|^なし", rest.strip())):
+            return announcement, "link-fallback-" + reason
+        return None, reason
+    return result, reason
+
+
+def extract_summary(announcement: MenuPost, body: str) -> tuple[MenuPost | None, str]:
+    """Discard the entire summary if any product or price is ambiguous."""
     blocks = re.split(r"\n\s*\n", body)
     items = []
     notes = []
@@ -482,10 +503,7 @@ def parse_menu(post: dict, now: datetime, start: datetime,
                 return None, "unknown-or-unpriced-line"
     if not items or len(items) > 10 or len({name for name, _ in items}) != len(items):
         return None, "missing-or-duplicate-items"
-    result = MenuPost(post_id, posted, tuple(items), tuple(notes), post["text"], first_post_image(post))
-    if len(format_message(result, settings).encode("utf-16-le")) // 2 > 2000:
-        return None, "message-too-long"
-    return result, "candidate"
+    return replace(announcement, items=tuple(items), notes=tuple(notes)), "candidate"
 
 
 def escape_discord(text: str) -> str:
