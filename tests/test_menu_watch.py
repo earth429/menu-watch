@@ -401,7 +401,7 @@ class FetchTests(unittest.TestCase):
             self.assertEqual(mw.fetch_posts(http),[EXAMPLE])
         self.assertEqual(http.json.call_count,3)
         self.assertEqual(http.json.call_args_list[1],http.json.call_args_list[2])
-        sleep.assert_called_once_with(mw.SOURCE_RETRY_DELAY)
+        sleep.assert_called_once_with(mw.SOURCE_RETRY_DELAYS[0])
 
     def test_source_retry_is_bounded_for_transient_status_and_network_failure(self):
         for error in (mw.RemoteError(404),mw.RemoteError(503),mw.NetworkError('network failure')):
@@ -411,10 +411,35 @@ class FetchTests(unittest.TestCase):
             with self.subTest(error=error), patch.object(mw.time,'sleep') as sleep:
                 with redirect_stderr(output), self.assertRaises(mw.WatchError) as caught:
                     mw.fetch_posts(http)
-                self.assertEqual(http.json.call_count,2)
-                sleep.assert_called_once()
+                self.assertEqual(http.json.call_count,5)
+                self.assertEqual(http.json.call_count,mw.SOURCE_ATTEMPTS)
+                self.assertEqual([c.args[0] for c in sleep.call_args_list],[2,4,8,16])
                 self.assertIn('FxEmbed timeline page 1',str(caught.exception))
                 self.assertNotIn(mw.TIMELINE,output.getvalue())
+
+    def test_source_recovers_on_final_attempt_and_logs_retry_schedule(self):
+        http = Mock()
+        http.json.side_effect = [mw.RemoteError(500)]*4 + [page([EXAMPLE])]
+        output = io.StringIO()
+        with patch.object(mw.time,'sleep') as sleep, redirect_stderr(output):
+            self.assertEqual(mw.fetch_posts(http),[EXAMPLE])
+        self.assertEqual(http.json.call_count,5)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list],[2,4,8,16])
+        logs = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual([entry['attempt'] for entry in logs],[1,2,3,4])
+        self.assertTrue(all(entry['max_attempts']==5 and entry['status']==500
+                            and entry['operation']=='FxEmbed timeline page 1' for entry in logs))
+        self.assertEqual([entry['retry_in_seconds'] for entry in logs],[2,4,8,16])
+        self.assertNotIn(mw.TIMELINE,output.getvalue())
+
+    def test_source_retry_stops_after_five_attempts_without_next_sleep(self):
+        http = Mock()
+        http.json.side_effect = [mw.RemoteError(500)]*6
+        with patch.object(mw.time,'sleep') as sleep, redirect_stderr(io.StringIO()):
+            with self.assertRaises(mw.WatchError):
+                mw.fetch_posts(http)
+        self.assertEqual(http.json.call_count,5)
+        self.assertEqual(sleep.call_count,4)
 
     def test_individual_post_read_can_recover_from_transient_failure(self):
         http = Mock()
@@ -761,7 +786,8 @@ class HTTPAndCLITests(unittest.TestCase):
                 self.assertIn('[source retrieval]',output.getvalue())
                 store.return_value.save.assert_not_called()
                 send.assert_not_called()
-                self.assertEqual(http.json.call_count,2)
+                self.assertEqual(http.json.call_count,mw.SOURCE_ATTEMPTS)
+                self.assertEqual(http.json.call_count,5)
 
     def test_notify_rejects_fixture_and_time_override(self):
         for options in (['--fixture',str(FIXTURE)], ['--now',mw.stamp(NOW)], ['--state','github']):

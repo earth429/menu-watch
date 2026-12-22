@@ -24,8 +24,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 AUTHOR_ID = "1158210930158649345"
 HANDLE = "bampirePR"
 TIMELINE = f"https://api.fxtwitter.com/2/profile/id:{AUTHOR_ID}/statuses"
-SOURCE_ATTEMPTS = 2
-SOURCE_RETRY_DELAY = 2
+SOURCE_RETRY_DELAYS = (2, 4, 8, 16)  # Seconds to wait after each failed attempt.
+SOURCE_ATTEMPTS = len(SOURCE_RETRY_DELAYS) + 1
 SOURCE_RETRY_STATUSES = frozenset((404, 408, 500, 502, 503, 504))
 ID = re.compile(r"[1-9][0-9]{0,19}\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -245,11 +245,12 @@ def read_source(http: HTTP, url: str, operation: str):
             retryable = isinstance(exc, NetworkError) or exc.status in SOURCE_RETRY_STATUSES
             if not retryable or attempt == SOURCE_ATTEMPTS:
                 raise WatchError(f"{operation}: {exc}; source retrieval stopped") from None
+            delay = SOURCE_RETRY_DELAYS[attempt - 1]
             print(json.dumps({"operation": operation, "attempt": attempt,
                               "max_attempts": SOURCE_ATTEMPTS,
                               "status": exc.status if isinstance(exc, RemoteError) else "network-error",
-                              "retry_in_seconds": SOURCE_RETRY_DELAY}), file=sys.stderr)
-            time.sleep(SOURCE_RETRY_DELAY)
+                              "retry_in_seconds": delay}), file=sys.stderr)
+            time.sleep(delay)
         except WatchError as exc:
             raise WatchError(f"{operation}: {exc}") from None
 
